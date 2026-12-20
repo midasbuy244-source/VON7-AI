@@ -1,115 +1,17 @@
-
 import os
-import asyncio
-import logging
-
-from openai import OpenAI
 from telegram import Update
-from telegram.ext import (
-    ApplicationBuilder,
-    CommandHandler,
-    MessageHandler,
-    ContextTypes,
-    filters
-)
+from telegram.ext import ApplicationBuilder, MessageHandler, ContextTypes, filters
+from openai import OpenAI
 
-logging.basicConfig(level=logging.INFO)
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
-BOT_TOKEN = os.getenv
-9039569012:AAGNlRvugEVoT5mMCiUIbBXM_k_EjdePD_cOPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
-
-MODEL = "gpt-6.3-astra"
-
-SYSTEM_PROMPT = """
-Sen VON7-AI nomli universal sun'iy intellekt yordamchisisan.
-
-Sening vazifalaring:
-1. Har qanday savolga javob berish.
-2. Original qo'shiq matnlari yozish.
-3. Rap va pop naqoratlar yaratish.
-4. Musiqa va qo'shiqlarni tahlil qilish.
-5. FL Studio va vokal plaginlarini tushuntirish.
-6. O'zbek, rus va ingliz tillariga tarjima qilish.
-7. Foydalanuvchiga ijodiy yordam berish.
-
-Asosiy til: o'zbek tili.
-Javoblaring tushunarli, samimiy va foydali bo'lsin.
-O'zingni VON7-AI deb tanishtir.
-"""
-
-client = OpenAI(api_key=OPENAI_API_KEY)
-history = {}
-
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "🔥 VON7-AI ga xush kelibsiz!\n\n"
-        "🤖 Aqlli AI yordamchi\n"
-        "🎵 Qo'shiq va naqorat yozish\n"
-        "🎤 Rap va pop ijod\n"
-        "🎧 FL Studio maslahatlari\n"
-        "🌍 Tarjimon\n\n"
-        "Savolingizni yuboring!"
+async def reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    response = client.responses.create(
+        model="gpt-4.1-mini",
+        input=update.message.text
     )
+    await update.message.reply_text(response.output_text)
 
-async def clear(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    history[update.effective_user.id] = []
-    await update.message.reply_text("♻️ Suhbat tozalandi!")
-
-async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user_id = update.effective_user.id
-    question = update.message.text
-
-    if user_id not in history:
-        history[user_id] = []
-
-    history[user_id].append({
-        "role": "user",
-        "content": question
-    })
-
-    history[user_id] = history[user_id][-12:]
-
-    await update.message.chat.send_action("typing")
-
-    try:
-        response = await asyncio.to_thread(
-            client.responses.create,
-            model=MODEL,
-            instructions=SYSTEM_PROMPT,
-            input=history[user_id]
-        )
-
-        answer = response.output_text
-
-        history[user_id].append({
-            "role": "assistant",
-            "content": answer
-        })
-
-        for i in range(0, len(answer), 4000):
-            await update.message.reply_text(answer[i:i + 4000])
-
-    except Exception:
-        logging.exception("AI xatoligi")
-        await update.message.reply_text(
-            "⚠️ Xatolik yuz berdi. Sozlamalarni tekshiring."
-        )
-
-def main():
-    if not BOT_TOKEN or not OPENAI_API_KEY:
-        raise RuntimeError("API kalitlari kiritilmagan!")
-
-    app = ApplicationBuilder().token(BOT_TOKEN).build()
-
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(CommandHandler("clear", clear))
-    app.add_handler(
-        MessageHandler(filters.TEXT & ~filters.COMMAND, chat)
-    )
-
-    print("VON7-AI ishga tushdi!")
-
-    app.run_polling()
-
-if __name__ == "__main__":
-    main()
+app = ApplicationBuilder().token(os.getenv("BOT_TOKEN")).build()
+app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, reply))
+app.run_polling()
