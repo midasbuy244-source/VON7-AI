@@ -1,92 +1,105 @@
 
 import os
+import asyncio
 import logging
-from collections import defaultdict
 
+from openai import OpenAI
 from telegram import Update
 from telegram.ext import (
-    Application,
+    ApplicationBuilder,
     CommandHandler,
     MessageHandler,
     ContextTypes,
-    filters,
+    filters
 )
-from openai import AsyncOpenAI
 
 logging.basicConfig(level=logging.INFO)
 
-TELEGRAM_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-OPENAI_KEY = os.getenv("OPENAI_API_KEY")
+BOT_TOKEN = os.getenv
+9039569012:AAGNlRvugEVoT5mMCiUIbBXM_k_EjdePD_cOPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
-if not TELEGRAM_TOKEN or not OPENAI_KEY:
-    raise RuntimeError("API keys are not configured!")
-
-client = AsyncOpenAI(api_key=OPENAI_KEY)
-
-histories = defaultdict(list)
+MODEL = "gpt-6.3-astra"
 
 SYSTEM_PROMPT = """
-You are VON7 AI, a professional and friendly AI assistant.
-Answer accurately, clearly and helpfully.
-Speak Uzbek, Russian or English according to the user.
-If you are unsure, say so. Never invent facts.
-Explain difficult topics in simple language.
+Sen VON7-AI nomli universal sun'iy intellekt yordamchisisan.
+
+Sening vazifalaring:
+1. Har qanday savolga javob berish.
+2. Original qo'shiq matnlari yozish.
+3. Rap va pop naqoratlar yaratish.
+4. Musiqa va qo'shiqlarni tahlil qilish.
+5. FL Studio va vokal plaginlarini tushuntirish.
+6. O'zbek, rus va ingliz tillariga tarjima qilish.
+7. Foydalanuvchiga ijodiy yordam berish.
+
+Asosiy til: o'zbek tili.
+Javoblaring tushunarli, samimiy va foydali bo'lsin.
+O'zingni VON7-AI deb tanishtir.
 """
+
+client = OpenAI(api_key=OPENAI_API_KEY)
+history = {}
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "Assalomu alaykum! 👋\n"
-        "Men VON7 AI — sizning sun'iy intellekt yordamchingiz.\n\n"
-        "Savolingizni yozing, javob beraman!\n"
-        "/clear — suhbat tarixini tozalash."
+        "🔥 VON7-AI ga xush kelibsiz!\n\n"
+        "🤖 Aqlli AI yordamchi\n"
+        "🎵 Qo'shiq va naqorat yozish\n"
+        "🎤 Rap va pop ijod\n"
+        "🎧 FL Studio maslahatlari\n"
+        "🌍 Tarjimon\n\n"
+        "Savolingizni yuboring!"
     )
 
 async def clear(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    histories[update.effective_user.id] = []
-    await update.message.reply_text("Suhbat tarixi tozalandi! ✅")
+    history[update.effective_user.id] = []
+    await update.message.reply_text("♻️ Suhbat tozalandi!")
 
 async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     question = update.message.text
 
-    await context.bot.send_chat_action(
-        chat_id=update.effective_chat.id,
-        action="typing"
-    )
+    if user_id not in history:
+        history[user_id] = []
 
-    history = histories[user_id]
+    history[user_id].append({
+        "role": "user",
+        "content": question
+    })
+
+    history[user_id] = history[user_id][-12:]
+
+    await update.message.chat.send_action("typing")
 
     try:
-        response = await client.responses.create(
-            model="gpt-4.1-mini",
+        response = await asyncio.to_thread(
+            client.responses.create,
+            model=MODEL,
             instructions=SYSTEM_PROMPT,
-            input=history + [
-                {"role": "user", "content": question}
-            ],
-            max_output_tokens=1200
+            input=history[user_id]
         )
 
         answer = response.output_text
 
-        history.extend([
-            {"role": "user", "content": question},
-            {"role": "assistant", "content": answer}
-        ])
-
-        histories[user_id] = history[-20:]
+        history[user_id].append({
+            "role": "assistant",
+            "content": answer
+        })
 
         for i in range(0, len(answer), 4000):
-            await update.message.reply_text(answer[i:i+4000])
+            await update.message.reply_text(answer[i:i + 4000])
 
     except Exception:
-        logging.exception("AI response error")
+        logging.exception("AI xatoligi")
         await update.message.reply_text(
-            "Kechirasiz, hozir javob berishda xatolik yuz berdi. "
-            "Birozdan keyin qayta urinib ko'ring."
+            "⚠️ Xatolik yuz berdi. Sozlamalarni tekshiring."
         )
 
 def main():
-    app = Application.builder().token(TELEGRAM_TOKEN).build()
+    if not BOT_TOKEN or not OPENAI_API_KEY:
+        raise RuntimeError("API kalitlari kiritilmagan!")
+
+    app = ApplicationBuilder().token(BOT_TOKEN).build()
 
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("clear", clear))
@@ -94,7 +107,8 @@ def main():
         MessageHandler(filters.TEXT & ~filters.COMMAND, chat)
     )
 
-    print("VON7 AI is running!")
+    print("VON7-AI ishga tushdi!")
+
     app.run_polling()
 
 if __name__ == "__main__":
